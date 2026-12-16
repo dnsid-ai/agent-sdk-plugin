@@ -11,7 +11,7 @@ describe('keyProviderFromEnv', () => {
   });
 
   it('signs with the KMS key when DNSID_AWS_KMS_KEY_ID is set', async () => {
-    const { facade, publicKey } = await stubKms();
+    const { facade, publicKey, kid } = await stubKms();
     const provider = await keyProviderFromEnv(
       { DNSID_AWS_KMS_KEY_ID: 'alias/alice' },
       facade,
@@ -20,7 +20,7 @@ describe('keyProviderFromEnv', () => {
     expect(key).toMatchObject({
       kty: 'OKP',
       crv: 'Ed25519',
-      kid: 'arn:aws:kms:eu-west-1:1:key/alias/alice',
+      kid,
     });
     const message = new TextEncoder().encode('hello');
     const signature = await provider!.sign(message);

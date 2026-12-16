@@ -61,4 +61,5 @@ One-time setup, because npm cannot create a package via OIDC:
 
 ## Reporting security issues
 
-See [SECURITY.md](https://github.com/dnsid-ai/agent-sdk-plugin/security/policy) — do not file public issues for vulnerabilities.
+See [SECURITY.md](https://github.com/dnsid-ai/agent-sdk-plugin/security/policy)
+— do not file public issues for vulnerabilities.

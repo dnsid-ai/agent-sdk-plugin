@@ -1,3 +1,9 @@
+## [0.0.3] - 2026-12-16
+
+### Maintenance
+
+- Update the plugin and demo to DNSid SDK 0.41.0.
+
 ## [0.0.2] - 2026-11-02
 
 ### Fixes

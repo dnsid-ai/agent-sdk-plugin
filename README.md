@@ -137,4 +137,5 @@ Apache-2.0
 ## Contributing
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md). Report security issues as
-[[the security policy](https://github.com/dnsid-ai/agent-sdk-plugin/security/policy)](https://github.com/dnsid-ai/agent-sdk-plugin/security/policy) says.
+[[the security policy](https://github.com/dnsid-ai/agent-sdk-plugin/security/policy)](https://github.com/dnsid-ai/agent-sdk-plugin/security/policy)
+says.

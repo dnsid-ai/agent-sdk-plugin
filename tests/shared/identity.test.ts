@@ -145,15 +145,13 @@ describe('issuanceIdentity', () => {
   it('signs with the KMS key when there is no key file', async () => {
     const dir = await cliDirectory();
     rmSync(join(dir, 'private.jwk'));
-    const { facade } = await stubKms();
+    const { facade, kid } = await stubKms();
 
     const { keyProvider } = await issuanceIdentity(
       { DNSID_CONFIG_DIR: dir, DNSID_AWS_KMS_KEY_ID: 'alias/alice' },
       facade,
     );
 
-    expect((await keyProvider.signingKey()).kid).toBe(
-      'arn:aws:kms:eu-west-1:1:key/alias/alice',
-    );
+    expect((await keyProvider.signingKey()).kid).toBe(kid);
   });
 });
