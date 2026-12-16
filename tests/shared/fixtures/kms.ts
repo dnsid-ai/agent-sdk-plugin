@@ -1,4 +1,5 @@
 /** An AWS KMS stand-in that signs with an in-memory Ed25519 key. */
+import { calculateJwkThumbprint, exportJWK } from 'jose';
 import { vi } from 'vitest';
 import { toArrayBuffer } from '@dnsid-ai/sdk';
 import type { AwsKmsFacade } from '@dnsid-ai/key-aws';
@@ -24,5 +25,6 @@ export async function stubKms() {
       ),
     })),
   };
-  return { facade, publicKey: pair.publicKey };
+  const kid = await calculateJwkThumbprint(await exportJWK(pair.publicKey));
+  return { facade, publicKey: pair.publicKey, kid };
 }
