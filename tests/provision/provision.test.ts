@@ -11,6 +11,7 @@ import {
   provisionTier,
   shellQuote,
   waitForRegistration,
+  withDomain,
   type ProvisionDeps,
   type Status,
 } from '../../src/provision/provision.ts';
@@ -20,6 +21,7 @@ function deps(statuses: (Status | undefined)[] = ['ready']): ProvisionDeps {
   return {
     stateRoot: '/state',
     readStatus: vi.fn(async () => (queue.length > 1 ? queue.shift() : queue[0])),
+    readDomain: vi.fn(async () => 'a.sandbox.example'),
     prepare: vi.fn(async () => {}),
     startRegistration: vi.fn(),
     revoke: vi.fn(async () => {}),
@@ -114,6 +116,16 @@ describe('onPreToolUse', () => {
     });
   });
 
+  it('names its own domain for a subcommand that picks from the organization', async () => {
+    const output = await onPreToolUse(bash('dnsid status --output json | jq .'), deps());
+    expect(output?.hookSpecificOutput).toMatchObject({
+      updatedInput: {
+        command:
+          "DNSID_CONFIG_DIR='/state/s/a/config' dnsid status --domain 'a.sandbox.example' --output json | jq .",
+      },
+    });
+  });
+
   it('leaves other commands, the main session and unknown subagents alone', async () => {
     expect(await onPreToolUse(bash('git status'), deps())).toBeUndefined();
     expect(await onPreToolUse(bash('dnsidx status'), deps())).toBeUndefined();
@@ -158,6 +170,33 @@ describe('waitForRegistration', () => {
     const d = deps(['registering']);
     expect(await waitForRegistration('/state/s/a', d)).toBe('registering');
     expect(d.sleep).toHaveBeenCalledTimes(40);
+  });
+});
+
+describe('withDomain', () => {
+  it('adds --domain to the subcommands that resolve on the server', () => {
+    for (const sub of ['status', 'verify', 'revoke --yes', 'rotate', 'record publish']) {
+      expect(withDomain(`dnsid ${sub}`, 'a.example')).toBe(
+        `dnsid ${sub.split(' --')[0]} --domain 'a.example'${sub.includes(' --') ? ' --yes' : ''}`,
+      );
+    }
+  });
+
+  it('leaves alone commands that name an agent, use local config, or have no domain', () => {
+    expect(withDomain('dnsid status --domain b.example', 'a.example')).toBe(
+      'dnsid status --domain b.example',
+    );
+    expect(withDomain('dnsid status --agent-id=x', 'a.example')).toBe(
+      'dnsid status --agent-id=x',
+    );
+    expect(withDomain('dnsid token --audience x', 'a.example')).toBe(
+      'dnsid token --audience x',
+    );
+    expect(withDomain('dnsid record verify b.example', 'a.example')).toBe(
+      'dnsid record verify b.example',
+    );
+    expect(withDomain('dnsid statusx', 'a.example')).toBe('dnsid statusx');
+    expect(withDomain('dnsid status', undefined)).toBe('dnsid status');
   });
 });
 

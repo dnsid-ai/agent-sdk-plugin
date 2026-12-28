@@ -1,7 +1,8 @@
 /**
  * The provisioning state on disk, one directory per session and subagent:
- * `status`, and `config/`, the subagent's DNSID_CONFIG_DIR with its private
- * key. Directories are 0700. The key is deleted once the identity is revoked.
+ * `status`; `init.json`, what `dnsid init` printed, which names the domain;
+ * and `config/`, the subagent's DNSID_CONFIG_DIR with its private key.
+ * Directories are 0700. The key is deleted once the identity is revoked.
  */
 import { execFile, spawn } from 'node:child_process';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -13,6 +14,7 @@ import type { ProvisionDeps, Status } from './provision.ts';
 
 const run = promisify(execFile);
 const REVOKE_ARGS = ['revoke', '--yes', '--reason', 'owner_request'];
+const DOMAIN = /^[A-Za-z0-9.-]{1,253}$/;
 
 export function stateRoot(env: NodeJS.ProcessEnv) {
   return (
@@ -26,6 +28,16 @@ export const dnsidBin = (env: NodeJS.ProcessEnv) => env.DNSID_BIN ?? 'dnsid';
 export async function readStatus(dir: string): Promise<Status | undefined> {
   try {
     return (await readFile(join(dir, 'status'), 'utf8')).trim() as Status;
+  } catch {
+    return undefined;
+  }
+}
+
+// The domain `dnsid init` registered, from the JSON it printed.
+export async function readDomain(dir: string): Promise<string | undefined> {
+  try {
+    const { domain } = JSON.parse(await readFile(join(dir, 'init.json'), 'utf8'));
+    return typeof domain === 'string' && DOMAIN.test(domain) ? domain : undefined;
   } catch {
     return undefined;
   }
@@ -61,8 +73,13 @@ export function revoke(env: NodeJS.ProcessEnv) {
         await rm(join(dir, 'config'), { recursive: true, force: true });
       return;
     }
+    // Without --domain, revoke refuses once the organization has a second agent.
+    const domain = await readDomain(dir);
+    if (!domain) throw new Error(`no registered domain in ${dir}; key kept`);
     const config = join(dir, 'config');
-    await run(dnsidBin(env), REVOKE_ARGS, { env: { ...env, DNSID_CONFIG_DIR: config } });
+    await run(dnsidBin(env), [...REVOKE_ARGS, '--domain', domain], {
+      env: { ...env, DNSID_CONFIG_DIR: config },
+    });
     await rm(config, { recursive: true, force: true });
     await setStatus(dir, 'revoked');
   };
@@ -81,6 +98,7 @@ export function provisionDeps(env: NodeJS.ProcessEnv): ProvisionDeps {
   return {
     stateRoot: stateRoot(env),
     readStatus,
+    readDomain,
     prepare,
     startRegistration: startRegistration(env),
     revoke: revoke(env),

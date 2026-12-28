@@ -67,13 +67,13 @@ describe('the provisioning hook command', () => {
       ),
     );
     expect(scoped.hookSpecificOutput.updatedInput.command).toBe(
-      `DNSID_CONFIG_DIR='${config}' dnsid status`,
+      `DNSID_CONFIG_DIR='${config}' dnsid status --domain 'a.sandbox.example'`,
     );
 
     expect(await hook({ hook_event_name: 'SubagentStop', ...ids }, env)).toBe('');
     expect(await status()).toBe('revoked\n');
     expect(await readFile(log, 'utf8')).toBe(
-      `${config} init --env sandbox --output json\n${config} revoke --yes --reason owner_request\n`,
+      `${config} init --env sandbox --output json\n${config} revoke --yes --reason owner_request --domain a.sandbox.example\n`,
     );
   }, 20_000);
 

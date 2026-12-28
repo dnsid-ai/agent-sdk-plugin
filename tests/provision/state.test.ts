@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   dnsidBin,
   prepare,
+  readDomain,
   readStatus,
   revoke,
   sessionDirs,
@@ -56,15 +57,29 @@ describe('setStatus', () => {
   });
 });
 
+const INIT = '{"domain":"a.sandbox.example","status":"PENDING"}';
+
+describe('readDomain', () => {
+  it('reads the domain init registered, and nothing from a missing or odd file', async () => {
+    const { root } = await fixture();
+    expect(await readDomain(root)).toBeUndefined();
+    await writeFile(join(root, 'init.json'), '{"domain":"a b; rm -rf /"}');
+    expect(await readDomain(root)).toBeUndefined();
+    await writeFile(join(root, 'init.json'), INIT);
+    expect(await readDomain(root)).toBe('a.sandbox.example');
+  });
+});
+
 describe('revoke', () => {
-  it('revokes in the subagent directory, then deletes the key', async () => {
+  it('revokes its own domain in the subagent directory, then deletes the key', async () => {
     const { root, log, env } = await fixture();
     const dir = join(root, 's', 'a');
     await prepare(dir);
+    await writeFile(join(dir, 'init.json'), INIT);
     await setStatus(dir, 'ready');
     await revoke(env)(dir);
     expect(await readFile(log, 'utf8')).toBe(
-      `${join(dir, 'config')} revoke --yes --reason owner_request\n`,
+      `${join(dir, 'config')} revoke --yes --reason owner_request --domain a.sandbox.example\n`,
     );
     expect(await readStatus(dir)).toBe('revoked');
     await expect(stat(join(dir, 'config'))).rejects.toThrow();
@@ -74,10 +89,21 @@ describe('revoke', () => {
     const { root, env } = await fixture();
     const dir = join(root, 's', 'a');
     await prepare(dir);
+    await writeFile(join(dir, 'init.json'), INIT);
     await setStatus(dir, 'ready');
     await expect(revoke({ ...env, FAKE_REVOKE_FAIL: '1' })(dir)).rejects.toThrow();
     expect(await readStatus(dir)).toBe('ready');
     expect((await stat(join(dir, 'config'))).isDirectory()).toBe(true);
+  });
+
+  it('keeps the key when no domain was recorded, rather than revoke blind', async () => {
+    const { root, log, env } = await fixture();
+    const dir = join(root, 's', 'a');
+    await prepare(dir);
+    await setStatus(dir, 'ready');
+    await expect(revoke(env)(dir)).rejects.toThrow(/no registered domain/);
+    expect(await readFile(log, 'utf8')).toBe('');
+    expect(await readStatus(dir)).toBe('ready');
   });
 });
 

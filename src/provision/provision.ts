@@ -23,6 +23,7 @@ export interface HookEvent {
 export interface ProvisionDeps {
   stateRoot: string;
   readStatus: (dir: string) => Promise<Status | undefined>;
+  readDomain: (dir: string) => Promise<string | undefined>;
   prepare: (dir: string) => Promise<void>;
   startRegistration: (dir: string, args: string[]) => void;
   revoke: (dir: string) => Promise<void>;
@@ -32,6 +33,11 @@ export interface ProvisionDeps {
 
 const SAFE_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const DNSID_COMMAND = /^\s*dnsid(\s|$)/;
+// These subcommands pick their agent from the organization's agent list, not
+// from DNSID_CONFIG_DIR, so with more than one agent they need --domain.
+const SERVER_RESOLVED =
+  /^\s*dnsid\s+(?:status|verify|revoke|rotate|record\s+publish)(?=\s|$)/;
+const NAMES_AGENT = /\s--?(?:domain|agent-id)(?:[\s=]|$)/;
 const REGISTRATION_WAIT_MS = 20_000;
 const POLL_MS = 500;
 
@@ -106,15 +112,25 @@ export async function onPreToolUse(
     };
   }
 
+  const domain = await deps.readDomain(dir);
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       updatedInput: {
         ...event.tool_input,
-        command: `DNSID_CONFIG_DIR=${shellQuote(join(dir, 'config'))} ${command}`,
+        command: `DNSID_CONFIG_DIR=${shellQuote(join(dir, 'config'))} ${withDomain(command, domain)}`,
       },
     },
   };
+}
+
+// Inserts --domain right after the subcommand, unless the command names an
+// agent itself. Only the command's first `dnsid` call is changed.
+export function withDomain(command: string, domain?: string) {
+  const match = SERVER_RESOLVED.exec(command);
+  if (!domain || !match || NAMES_AGENT.test(command)) return command;
+  const end = match[0].length;
+  return `${command.slice(0, end)} --domain ${shellQuote(domain)}${command.slice(end)}`;
 }
 
 export async function onSubagentStop(event: HookEvent, deps: ProvisionDeps) {
