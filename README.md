@@ -11,6 +11,9 @@ plugin. Load it and the agent:
    own key, so the peer can verify who called.
 3. **Brings itself online.** At session start, the agent submits its own
    transparency-log ISSUANCE, authenticating with its own key.
+4. **Gives each subagent its own identity** (opt-in). When `DNSID_PROVISION` is
+   set, every subagent gets a DNSid identity of its own while it runs, and the
+   identity is revoked when the subagent stops.
 
 [`docs/guide.md`](docs/guide.md) walks through all three on DNSid Local.
 [`examples/demo`](examples/demo/) is a chat with Alice where every step renders
@@ -91,6 +94,38 @@ credential is present at runtime. The operation is durable in `issuance.json`
 next to the key. A `SessionStart` hook cannot block a session; failures become
 context for the model.
 
+## 4. One identity per subagent (`src/provision/`)
+
+Off unless `DNSID_PROVISION` is `sandbox` or `live`. Registering needs
+`DNSID_API_KEY`, an organization API key, and the `dnsid` CLI on `PATH` (or
+`DNSID_BIN`).
+
+| Hook               | Action                                                                                                                                                                                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SubagentStart`    | Starts `dnsid init` for the tier in a directory of the subagent's own, in the background, and tells the subagent it has an identity.                                                                                                                           |
+| `PreToolUse`, Bash | Prefixes a subagent's `dnsid ...` command with `DNSID_CONFIG_DIR=<its directory>`, so `dnsid token` and the rest act as that subagent. Waits up to 20 seconds for a registration that is still running. Other commands, and the main session's, do not change. |
+| `SubagentStop`     | Revokes the identity (`owner_request`) and deletes its private key. Runs in the background.                                                                                                                                                                    |
+| `SessionEnd`       | Revokes any subagent identity that is still active.                                                                                                                                                                                                            |
+
+`sandbox` gives each subagent a free subdomain of `sandbox.dnsid.ai` in about
+five seconds. `live` gives each subagent a paid `.io` domain from the
+organization's pool, with its own certificate. It needs a Live-eligible
+organization, and each subagent uses one domain and one place in the live quota.
+A busy workflow starts many subagents.
+
+Limits:
+
+- Only Bash commands that start with `dnsid` use the subagent's identity. A hook
+  cannot set a subagent's environment, so the `fetch` tool and the bring-online
+  hook still act as the session's identity.
+- DNSid does not record that a subagent's identity belongs to the session. Only
+  the state directory records it.
+- `DNSID_API_KEY` is in the session's environment, so every Bash command can
+  read it, a subagent's too. Use a key for a sandbox organization, or one you
+  can revoke, not a key that can act on production agents.
+- The permission rules see the prefixed command. A rule such as `Bash(dnsid:*)`
+  still matches it.
+
 ## Configuration
 
 Everything the plugin reads is an environment variable starting with `DNSID_`. A
@@ -114,17 +149,23 @@ bad value fails the hook, and the hook denies.
 | `DNSID_AWS_KMS_KEY_ID`                                            | none                                              | Sign with this AWS KMS key instead of `private.jwk`.                                                                 |
 | `DNSID_AWS_KMS_ALGORITHM`                                         | `ED25519_SHA_512`                                 | Or `ECDSA_SHA_256`.                                                                                                  |
 | `DNSID_AWS_KMS_RETAINED_KEY_IDS`, `DNSID_AWS_KMS_PENDING_KEY_IDS` | none                                              | Comma-separated, for key rotation. Retained keys still verify old signatures. Pending keys are not yet active.       |
+| `DNSID_PROVISION`                                                 | none (off)                                        | `sandbox` or `live`: give each subagent its own identity (section 4).                                                |
+| `DNSID_API_KEY`                                                   | none                                              | The organization API key the `dnsid` CLI registers subagent identities with. Needed only with `DNSID_PROVISION`.     |
+| `DNSID_PROVISION_STATE`                                           | `$CLAUDE_PLUGIN_DATA/subagents`                   | Where subagent identities are kept: one 0700 directory per session and subagent.                                     |
+| `DNSID_BIN`                                                       | `dnsid`                                           | The `dnsid` CLI that registers and revokes subagent identities.                                                      |
 
 ## Layout
 
 ```
-hooks/hooks.json     PreToolUse → src/verify/hook.ts, SessionStart → src/online/hook.ts
+hooks/hooks.json     PreToolUse → src/verify/hook.ts, SessionStart → src/online/hook.ts;
+                     Bash PreToolUse, SubagentStart, SubagentStop, SessionEnd → src/provision/hook.ts
 .mcp.json            dnsid → src/mcp.ts, the verify and fetch tools
 skills/dnsid/        what a `DNSid:` message means, for the model
 src/verify/          hook.ts, verify-hook.ts, verify-tool.ts; host extraction, the SDK verifier, verdicts, the cache
 src/sign/            fetch-tool.ts, the signed fetch
 src/online/          hook.ts, online-hook.ts, the agent JWT, the issuance file
 src/shared/          identity and key selection, used by sign and online
+src/provision/       hook.ts, provision.ts, state.ts, register.ts; one identity per subagent through the dnsid CLI
 tests/               mirrors src/; needs no model and no network
 examples/minimal/    alice.ts, the guide's agent; bob.ts, the peer it calls
 examples/demo/       a chat with Alice; each protocol step is a card, Bob's side included
