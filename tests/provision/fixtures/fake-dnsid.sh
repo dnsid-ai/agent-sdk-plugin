@@ -7,5 +7,6 @@ case "$1" in
   revoke)
     [ -n "$FAKE_REVOKE_FAIL" ] && exit 1
     case " $* " in *" --domain "*) ;; *) echo "multiple agents found" >&2; exit 2 ;; esac ;;
+  status) [ -n "$FAKE_STATUS" ] || exit 1; echo "{\"status\":\"$FAKE_STATUS\"}" ;;
 esac
 exit 0

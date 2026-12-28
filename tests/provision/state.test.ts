@@ -96,6 +96,33 @@ describe('revoke', () => {
     expect((await stat(join(dir, 'config'))).isDirectory()).toBe(true);
   });
 
+  it('finishes when the revoke fails because the agent is revoked already', async () => {
+    const { root, log, env } = await fixture();
+    const dir = join(root, 's', 'a');
+    await prepare(dir);
+    await writeFile(join(dir, 'init.json'), INIT);
+    await setStatus(dir, 'ready');
+    await revoke({ ...env, FAKE_REVOKE_FAIL: '1', FAKE_STATUS: 'REVOKED' })(dir);
+    expect(await readFile(log, 'utf8')).toContain(
+      `${join(dir, 'config')} status --domain a.sandbox.example --output json\n`,
+    );
+    expect(await readStatus(dir)).toBe('revoked');
+    await expect(stat(join(dir, 'config'))).rejects.toThrow();
+  });
+
+  it('keeps the key when the revoke fails and the agent is still active', async () => {
+    const { root, env } = await fixture();
+    const dir = join(root, 's', 'a');
+    await prepare(dir);
+    await writeFile(join(dir, 'init.json'), INIT);
+    await setStatus(dir, 'ready');
+    await expect(
+      revoke({ ...env, FAKE_REVOKE_FAIL: '1', FAKE_STATUS: 'READY' })(dir),
+    ).rejects.toThrow();
+    expect(await readStatus(dir)).toBe('ready');
+    expect((await stat(join(dir, 'config'))).isDirectory()).toBe(true);
+  });
+
   it('keeps the key when no domain was recorded, rather than revoke blind', async () => {
     const { root, log, env } = await fixture();
     const dir = join(root, 's', 'a');

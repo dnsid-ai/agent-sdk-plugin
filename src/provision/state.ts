@@ -64,7 +64,9 @@ export function startRegistration(env: NodeJS.ProcessEnv) {
   };
 }
 
-// A failed revoke keeps the key, so a later SessionEnd can retry it.
+// A failed revoke keeps the key, so a later SessionEnd can retry it, unless
+// the agent is revoked already: a subagent may revoke itself with another
+// reason, and the server refuses a second revoke whose reason differs.
 export function revoke(env: NodeJS.ProcessEnv) {
   return async (dir: string) => {
     const status = await readStatus(dir);
@@ -77,12 +79,32 @@ export function revoke(env: NodeJS.ProcessEnv) {
     const domain = await readDomain(dir);
     if (!domain) throw new Error(`no registered domain in ${dir}; key kept`);
     const config = join(dir, 'config');
-    await run(dnsidBin(env), [...REVOKE_ARGS, '--domain', domain], {
-      env: { ...env, DNSID_CONFIG_DIR: config },
-    });
+    const options = { env: { ...env, DNSID_CONFIG_DIR: config } };
+    try {
+      await run(dnsidBin(env), [...REVOKE_ARGS, '--domain', domain], options);
+    } catch (error) {
+      if (!(await isRevoked(dnsidBin(env), domain, options))) throw error;
+    }
     await rm(config, { recursive: true, force: true });
     await setStatus(dir, 'revoked');
   };
+}
+
+async function isRevoked(
+  bin: string,
+  domain: string,
+  options: { env: NodeJS.ProcessEnv },
+) {
+  try {
+    const { stdout } = await run(
+      bin,
+      ['status', '--domain', domain, '--output', 'json'],
+      options,
+    );
+    return JSON.parse(stdout).status === 'REVOKED';
+  } catch {
+    return false;
+  }
 }
 
 export async function sessionDirs(sessionDir: string) {
