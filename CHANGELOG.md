@@ -1,3 +1,10 @@
+## [Unreleased]
+
+### Features
+
+- Give each subagent its own DNSid identity while it runs, revoked when it
+  stops. Opt-in with `DNSID_PROVISION=sandbox` or `live`.
+
 ## [0.0.3] - 2026-12-16
 
 ### Maintenance
