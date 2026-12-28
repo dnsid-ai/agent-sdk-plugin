@@ -100,12 +100,12 @@ Off unless `DNSID_PROVISION` is `sandbox` or `live`. Registering needs
 `DNSID_API_KEY`, an organization API key, and the `dnsid` CLI on `PATH` (or
 `DNSID_BIN`).
 
-| Hook               | Action                                                                                                                                                                                                                                                         |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SubagentStart`    | Starts `dnsid init` for the tier in a directory of the subagent's own, in the background, and tells the subagent it has an identity.                                                                                                                           |
-| `PreToolUse`, Bash | Prefixes a subagent's `dnsid ...` command with `DNSID_CONFIG_DIR=<its directory>`, so `dnsid token` and the rest act as that subagent. Waits up to 20 seconds for a registration that is still running. Other commands, and the main session's, do not change. |
-| `SubagentStop`     | Revokes the identity (`owner_request`) and deletes its private key. Runs in the background.                                                                                                                                                                    |
-| `SessionEnd`       | Revokes any subagent identity that is still active.                                                                                                                                                                                                            |
+| Hook               | Action                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SubagentStart`    | Starts `dnsid init` for the tier in a directory of the subagent's own, in the background, and tells the subagent it has an identity.                                                                                                                                                                                                                                                                                 |
+| `PreToolUse`, Bash | Prefixes a subagent's `dnsid ...` command with `DNSID_CONFIG_DIR=<its directory>`, so `dnsid token` and the rest act as that subagent. Adds `--domain <its domain>` to `status`, `verify`, `revoke`, `rotate` and `record publish`, which otherwise pick from all the organization's agents. Waits up to 20 seconds for a registration that is still running. Other commands, and the main session's, do not change. |
+| `SubagentStop`     | Revokes the identity (`owner_request`) and deletes its private key. Runs in the background.                                                                                                                                                                                                                                                                                                                          |
+| `SessionEnd`       | Revokes any subagent identity that is still active.                                                                                                                                                                                                                                                                                                                                                                  |
 
 `sandbox` gives each subagent a free subdomain of `sandbox.dnsid.ai` in about
 five seconds. `live` gives each subagent a paid `.io` domain from the
@@ -123,6 +123,9 @@ Limits:
 - `DNSID_API_KEY` is in the session's environment, so every Bash command can
   read it, a subagent's too. Use a key for a sandbox organization, or one you
   can revoke, not a key that can act on production agents.
+- Only the first `dnsid` call in a command changes. In
+  `dnsid status && dnsid token`, the `token` call runs without the subagent's
+  identity.
 - The permission rules see the prefixed command. A rule such as `Bash(dnsid:*)`
   still matches it.
 
